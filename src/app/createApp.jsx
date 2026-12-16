@@ -8,8 +8,6 @@ import { Footer } from '../components/Footer.jsx';
 import { UpdateChecker } from '../components/UpdateChecker.jsx';
 import { SingboxConfigBuilder } from '../builders/SingboxConfigBuilder.js';
 import { ClashConfigBuilder } from '../builders/ClashConfigBuilder.js';
-import { ShadowrocketConfigBuilder } from '../builders/ShadowrocketConfigBuilder.js';
-import { shadowrocketRuleSet } from '../config/shadowrocketRules.js';
 import { SurgeConfigBuilder } from '../builders/SurgeConfigBuilder.js';
 import { createTranslator, resolveLanguage } from '../i18n/index.js';
 import { encodeBase64, tryDecodeSubscriptionLines } from '../utils.js';
@@ -172,47 +170,6 @@ export function createApp(bindings = {}) {
             return c.text(builder.formatConfig(), 200, headers);
         } catch (error) {
             return handleError(c, error, runtime.logger);
-        }
-    });
-
-    app.get('/shadowrocket/rules/:kind/:name', async (c) => {
-        try {
-            const rules = await shadowrocketRuleSet(c.req.param('kind'), c.req.param('name'));
-            return c.text(rules, 200, { 'Cache-Control': 'public, max-age=3600' });
-        } catch (error) {
-            if (error instanceof ServiceError) return handleError(c, error, runtime.logger);
-            return c.text('Rule set unavailable', 502);
-        }
-    });
-
-    app.get('/shadowrocket', async (c) => {
-        try {
-            const input = c.req.query('config');
-            if (!input?.trim()) return c.text('Missing config parameter', 400);
-            const lang = resolveLanguage(c.get('lang'));
-            const url = new URL(c.req.url);
-            // Local extension policies reference translated names across background updates.
-            url.searchParams.set('lang', lang);
-            const builder = new ShadowrocketConfigBuilder({
-                input, lang, url,
-                selectedRules: parseSelectedRules(c.req.query('selectedRules')),
-                customRules: parseJsonArray(c.req.query('customRules')),
-                userAgent: c.req.query('ua'),
-                groupByCountry: parseBooleanFlag(c.req.query('group_by_country')),
-                includeAutoSelect: c.req.query('include_auto_select') !== 'false'
-            });
-            const content = await builder.build();
-            const headers = {
-                'Content-Type': 'text/plain; charset=utf-8',
-                'Content-Disposition': 'inline; filename="SubLink.conf"',
-                'Cache-Control': 'private, no-store'
-            };
-            const userinfo = builder.getSubscriptionUserinfo();
-            if (userinfo) headers['subscription-userinfo'] = userinfo;
-            return c.text(content, 200, headers);
-        } catch (error) {
-            if (error instanceof ServiceError) return handleError(c, error, runtime.logger);
-            return c.text('Failed to generate Shadowrocket configuration', 502);
         }
     });
 
@@ -394,7 +351,6 @@ export function createApp(bindings = {}) {
         }
     };
 
-    app.get('/r/:code', redirectHandler('shadowrocket'));
     app.get('/s/:code', redirectHandler('surge'));
     app.get('/b/:code', redirectHandler('singbox'));
     app.get('/c/:code', redirectHandler('clash'));
@@ -431,13 +387,13 @@ export function createApp(bindings = {}) {
 
             const prefix = pathParts[1];
             const shortCode = pathParts[2];
-            if (!['b', 'c', 'x', 's', 'r'].includes(prefix)) return c.text(t('invalidShortUrl'), 400);
+            if (!['b', 'c', 'x', 's'].includes(prefix)) return c.text(t('invalidShortUrl'), 400);
 
             const shortLinks = requireShortLinkService(services.shortLinks);
             const originalParam = await shortLinks.resolveShortCode(shortCode);
             if (!originalParam) return c.text(t('shortUrlNotFound'), 404);
 
-            const mapping = { b: 'singbox', c: 'clash', x: 'xray', s: 'surge', r: 'shadowrocket' };
+            const mapping = { b: 'singbox', c: 'clash', x: 'xray', s: 'surge' };
             const originalUrl = `${urlObj.origin}/${mapping[prefix]}${originalParam}`;
             return c.json({ originalUrl });
         } catch (error) {

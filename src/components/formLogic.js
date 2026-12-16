@@ -397,8 +397,7 @@ export const formLogicFn = (t) => {
                         xray: origin + '/xray?' + queryString,
                         singbox: origin + '/singbox?' + queryString,
                         clash: origin + '/clash?' + queryString,
-                        surge: origin + '/surge?' + queryString,
-                        shadowrocket: origin + '/shadowrocket?' + queryString
+                        surge: origin + '/surge?' + queryString
                     };
 
                     // Scroll to results
@@ -431,21 +430,48 @@ export const formLogicFn = (t) => {
                 this.shortening = true;
                 try {
                     const origin = window.location.origin;
-                    // All formats share the same query. Repeated writes to one KV key can be throttled.
-                    const url = this.generatedLinks.xray;
-                    const shortCode = this.customShortCode.trim();
-                    const response = await fetch(`${origin}/shorten-v2`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(shortCode ? { url, shortCode } : { url })
-                    });
-                    if (!response.ok) throw new Error('Failed to shorten links');
-                    const code = await response.text();
-                    const prefixMap = { xray: 'x', singbox: 'b', clash: 'c', surge: 's', shadowrocket: 'r' };
                     const shortened = {};
-                    for (const [type, prefix] of Object.entries(prefixMap)) {
-                        shortened[type] = `${origin}/${prefix}/${code}`;
+
+                    // Use custom short code if provided, otherwise let backend generate it once
+                    let shortCode = this.customShortCode.trim();
+                    let isFirstRequest = true;
+
+                    // Shorten each link type
+                    for (const [type, url] of Object.entries(this.generatedLinks)) {
+                        try {
+                            // First request: custom code or backend-generated; later ones reuse it
+                            const response = await fetch(`${origin}/shorten-v2`, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify(shortCode ? { url, shortCode } : { url })
+                            });
+                            if (!response.ok) {
+                                throw new Error(`Failed to shorten ${type} link`);
+                            }
+                            const returnedCode = await response.text();
+
+                            // If this is the first request and no custom code was provided,
+                            // use the backend-generated code for all subsequent requests
+                            if (isFirstRequest && !shortCode) {
+                                shortCode = returnedCode;
+                            }
+                            isFirstRequest = false;
+
+                            // Map types to their corresponding path prefixes
+                            const prefixMap = {
+                                xray: 'x',
+                                singbox: 'b',
+                                clash: 'c',
+                                surge: 's'
+                            };
+
+                            shortened[type] = `${origin}/${prefixMap[type]}/${returnedCode}`;
+                        } catch (error) {
+                            console.error(`Error shortening ${type} link:`, error);
+                            throw error;
+                        }
                     }
+
                     this.shortenedLinks = shortened;
                 } catch (error) {
                     console.error('Error shortening links:', error);
@@ -482,14 +508,14 @@ export const formLogicFn = (t) => {
 
                 try {
                     const url = new URL(text);
-                    // Check if it matches our short link pattern: /[bcxsr]/[code]
-                    const pathMatch = url.pathname.match(/^\/([bcxsr])\/([a-zA-Z0-9_-]+)$/);
+                    // Check if it matches our short link pattern: /[bcxs]/[code]
+                    const pathMatch = url.pathname.match(/^\/([bcxs])\/([a-zA-Z0-9_-]+)$/);
                     if (pathMatch) {
                         return true;
                     }
 
                     // Check if it's a full subscription URL with query params
-                    const fullMatch = url.pathname.match(/^\/(singbox|clash|xray|surge|shadowrocket)$/);
+                    const fullMatch = url.pathname.match(/^\/(singbox|clash|xray|surge)$/);
                     if (fullMatch && url.search) {
                         return true;
                     }
@@ -517,7 +543,7 @@ export const formLogicFn = (t) => {
                     }
 
                     // Check if it's a short link
-                    const shortMatch = urlToParse.pathname.match(/^\/([bcxsr])\/([a-zA-Z0-9_-]+)$/);
+                    const shortMatch = urlToParse.pathname.match(/^\/([bcxs])\/([a-zA-Z0-9_-]+)$/);
 
                     if (shortMatch) {
                         // It's a short link, resolve it first

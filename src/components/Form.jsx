@@ -10,8 +10,7 @@ const LINK_FIELDS = [
   { key: 'xray', labelKey: 'xrayLink' },
   { key: 'singbox', labelKey: 'singboxLink' },
   { key: 'clash', labelKey: 'clashLink' },
-  { key: 'surge', labelKey: 'surgeLink' },
-  { key: 'shadowrocket', labelKey: 'shadowrocketLink' }
+  { key: 'surge', labelKey: 'surgeLink' }
 ];
 
 export const Form = (props) => {
