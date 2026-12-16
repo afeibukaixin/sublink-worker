@@ -12,9 +12,14 @@ export async function shadowrocketRuleSet(kind, name) {
     if (!base || !/^[a-z0-9_!@-]+(?:\.[a-z0-9_!@-]+)*$/i.test(name)) {
         throw new InvalidPayloadError('Invalid rule set');
     }
-    const response = await fetch(base + name + '.list');
-    if (!response.ok) {
-        throw new ServiceError('Rule set unavailable', response.status === 404 ? 404 : 502);
+    // A CDN edge can fail for individual lists even when the source branch is healthy.
+    let response = await fetch(base + name + '.list').catch(() => null);
+    if (!response?.ok) {
+        const source = `https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/${kind}/${name}.list`;
+        response = await fetch(source);
+        if (!response.ok) {
+            throw new ServiceError('Rule set unavailable', response.status === 404 ? 404 : 502);
+        }
     }
     const lines = (await response.text()).trim().split('\n');
     const result = [];
